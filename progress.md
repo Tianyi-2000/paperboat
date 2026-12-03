@@ -27,6 +27,11 @@ One entry per working session, newest first.
 | 1× screen | 60 | 60 (keeps the top quality) |
 
 - Loading page throttled to 5 Mbps: the boat moves the whole time; the game took over at ~35 s.
+- **Live check after deploy** (https://tianyi-2000.github.io/paperboat/, real internet, 2× screen):
+  - cold first visit: loading page 11 s, then 60 fps (p90 17.4 ms, no frame over 25 ms);
+  - repeat visit: loading page 3.5 s, then 60 fps;
+  - at 5 Mbps the boat moved 0 → 2 → 12 → 82 % ("folding the islands") and the game started at 30 s, no errors.
+  - The bar jumps late on slow connections because the biggest files (animals.png 4.5 MB, atlas.webp 2.8 MB) finish last; making them smaller is the next step.
 
 **Changed**
 - New: `src/render/governor.js`.
