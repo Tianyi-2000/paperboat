@@ -14,6 +14,7 @@ import { createControls } from './player/controls.js';
 import { createBoat } from './player/boat.js'; // paperboat
 import { createHelm } from './player/helm.js'; // paperboat
 import { createWaves } from './render/waves.js'; // paperboat
+import { createGovernor, bootRung } from './render/governor.js'; // paperboat
 import { createFollowCamera } from './camera/follow.js';
 import { createRenderer } from './render/renderer.js';
 import { createLights } from './render/lights.js';
@@ -32,7 +33,12 @@ const hypot2 = (a, b) => Math.sqrt(a * a + b * b);
 const params = new URLSearchParams(location.search);
 const seedParam = parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isFinite(seedParam) ? seedParam : CONFIG.DEFAULT_SEED;
-const quality = QUALITY[params.get('quality')] ? params.get('quality') : CONFIG.DEFAULT_QUALITY;
+// paperboat: ?quality= pins a preset (no governor); otherwise boot with the preset of the remembered rung (D17)
+const fixedQuality = QUALITY[params.get('quality')] ? params.get('quality') : null;
+const boot0 = bootRung();
+const quality = fixedQuality || CONFIG.sea.perf.ladder[boot0.rung].quality || CONFIG.DEFAULT_QUALITY;
+// paperboat: the loading page in index.html (D18); every call is optional so the game also runs without it
+const bootUI = (fn, ...a) => { try { if (window.__boot && window.__boot[fn]) window.__boot[fn](...a); } catch { /* never block the game */ } };
 const muted = params.get('mute') === '1';
 const showHint = params.get('hint') !== '0';
 // paperboat: sail by default; ?walk=1 = the upstream walking traveller, ?ghost=1 = the boat ignores land (look checks)
@@ -46,9 +52,12 @@ async function boot() {
   const hint = document.getElementById('hint');
 
   const scene = new THREE.Scene();
-  const { renderer, setSize: setRendererSize } = createRenderer({ canvas, quality });
+  bootUI('stage', 'assets');
+  const rendererApi = createRenderer({ canvas, quality });
+  const { renderer, setSize: setRendererSize } = rendererApi;
   const materials = createMaterials({ quality });
   const assets = await loadAssets({ materials, renderer, quality });
+  bootUI('stage', 'world');
   materials.setTextures(assets.textures);
   const lights = createLights({ scene, quality });
   // paperboat: at sea the island generator stands in for the WFC (same API) and the 'sea' tile joins the models
@@ -77,6 +86,7 @@ async function boot() {
   // paperboat: the boat reaches pieces and lamps from further away than feet do
   if (sailing) {
     CONFIG.game.scraps.pickRadius = CONFIG.sea.game.scrapPickRadius;
+    CONFIG.game.scraps.density = CONFIG.sea.game.scrapDensity;
     CONFIG.game.lanterns.catchRadius = CONFIG.sea.game.lanternCatchRadius;
   }
   // Gameplay progress is saved independently for each world seed.
@@ -127,6 +137,7 @@ async function boot() {
   }
 
   function render(dt) {
+    governor.frame(performance.now()); // paperboat: frame-time sampling for the quality ladder
     post.setFocus(follow.focusPoint);
     post.render(dt);
     game.atlasmap.render(); // Drawn over the finished frame; no-op while closed.
@@ -144,6 +155,9 @@ async function boot() {
     bus.emit('resize', { width: w, height: h, dpr: renderer.getPixelRatio() });
   }
   window.addEventListener('resize', resize);
+  // paperboat: steps the pixel density / quality preset down until the frames are smooth (D17)
+  const precompile = () => renderer.compile(scene, follow.camera); // every material in the scene, drawn yet or not
+  const governor = createGovernor({ rendererApi, lights, post, materials, resize, precompile, rung: boot0.rung, enabled: !fixedQuality });
 
   // ---- hint (the only on-screen text) -----------------------------------------------------------
   if (showHint) {
@@ -195,12 +209,24 @@ async function boot() {
   if (world.faceCamera) world.faceCamera();
   if (life) life.update(0, traveller.position, follow.camera);
   lights.update(0, traveller, follow.camera);
+  precompile(); // paperboat: wake, waves, lighthouses ... compile now, behind the loading page, not on first sight
   render(0);
   loop.start();
-  if (import.meta.env.DEV) window.__paperboat = { traveller, world, helm, follow, game, state, CONFIG, waves };
+  // paperboat: the loading page stays up while the governor settles (hidden frames, recompiles out of sight), then fades
+  bootUI('stage', 'calibrate');
+  const calib = (boot0.saved ? CONFIG.sea.perf.calibrateRepeatS : CONFIG.sea.perf.calibrateFirstS) * 1000;
+  const t0 = performance.now();
+  const waitCalib = () => {
+    const t = performance.now() - t0;
+    if ((governor.settled && t > 400) || t > calib) bootUI('done', { rung: governor.rung, quality: governor.quality });
+    else setTimeout(waitCalib, 100);
+  };
+  waitCalib();
+  if (import.meta.env.DEV) window.__paperboat = { traveller, world, helm, follow, game, state, CONFIG, waves, governor, renderer };
 }
 
 boot().catch((err) => {
   console.error('[atlas] boot failed', err);
+  bootUI('fail', err);
   throw err;
 });

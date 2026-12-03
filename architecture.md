@@ -56,5 +56,29 @@ Three instanced sets of paper built in code, about 3 draw calls in all:
 - **Lamps** (`src/game/lanterns.js`): catch radius 1.6 at sea (I17).
 - **Chart** (`src/game/atlasmap.js`, D14/D15): sea cells are painted from the island field; at sea the 3 × 3 cells around the boat count as explored.
 
-## 7. Still upstream behaviour
+## 7. Smooth frames: the quality governor (`src/render/governor.js`, D17)
+- **Ladder** (`sea.perf.ladder`): high@2× → high@1.5× → med@1.25× → med@1× → low@1× → low@0.75×. Pixel density changes first (no recompile); then upstream's presets (`renderer / lights / post / materials.setQuality`).
+- **Measuring**: every rendered frame feeds the governor. A verdict comes from the **median of a 1.2 s window**; windows restart after a change (0.6 s settle), after a stall over 250 ms, and while the tab is hidden.
+- **Stepping**: median > 19 ms → one rung down; > 33 ms → two. Never up within a session.
+- **Memory**: the rung is saved in localStorage (`paperboat:rung:v1`). The next visit boots one rung better (including the boot-time quality: bake size, anisotropy) and settles again.
+- **Shaders**: after every step, `renderer.compile(scene, camera)` compiles everything in the scene at once, out of sight.
+- **Sea shader trim**: in `pageColor()` the island field is sampled **before** the ground print; pixels of a sea cell with field < −0.6 (`gDeepSea`) skip the ground print. Sea water also skips the lily-pad maths and the twin-layer fetch.
+
+## 8. The loading page (`index.html`, D18 / D19)
+- **Inline** in `index.html`, so it shows before the 1 MB game script arrives: a torn cream paper card on the dark table.
+- **Motion**: a little man in a straw hat rows a paper boat along a dotted route toward a lighthouse, over two layers of paper waves. Oars stroke (catch, pull, lift, return), the boat bobs, wake marks fade behind.
+- **Every moving part is an HTML layer with a CSS transform animation**, so the compositor keeps it moving while JavaScript is busy. Measured: 68 different frames during a 3 s freeze.
+- **Progress** (`window.__boot`, an inline script):
+  - 0–80 %: downloads. A `PerformanceObserver` sums `decodedBodySize` of finished `/models/` and `/textures/` files, against a total that the Vite plugin in `vite.config.js` writes into the page (the sizes of `public/models` + `public/textures`, 19.7 MB). Between files the boat creeps on slowly.
+  - 88 %: `stage('world')` after the assets ("folding the islands").
+  - 96 %: `stage('calibrate')` after the first frame ("launching the boat").
+  - `done()` once the governor has had one good window (at most 4.5 s on a first visit, 1.6 s later). The lighthouse lights and the card fades.
+- **Never a silent freeze**:
+  - after 15 s with no new file: "slow seas, still rowing";
+  - `boot()` error: "the boat ran aground" + a **try again** button;
+  - no WebGL2: says so;
+  - no `done()` after 90 s: the same button.
+- **Honest calibration**: 97 % opaque (D19).
+
+## 9. Still upstream behaviour
 Sound (I16), ambient life per biome (leaves drift and float, birds read as gulls), the camera (north-up, D7), touch input (I14).

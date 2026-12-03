@@ -110,8 +110,28 @@ export const sea = {
   // ---- what upstream's game pieces do at sea ----
   game: {
     scrapPickRadius: 0.6, // a boat is bigger than a pair of feet
+    scrapDensity: 0.14, // at sea nearly every candidate cell finds open water: this matches upstream's ~1 piece per 7 cells (I20)
     scrapSeaClear: 0.3, // scraps float on open water: island field below minus this
     lanternCatchRadius: 1.6, // lamps on beaches can be lit from the water
+  },
+
+  // ---- automatic quality (src/render/governor.js, decision D17) ----
+  perf: {
+    // cheapest change first: pixel density (no shader recompile), then the upstream quality presets
+    ladder: [
+      { quality: 'high', dpr: 2 },
+      { quality: 'high', dpr: 1.5 },
+      { quality: 'med', dpr: 1.25 },
+      { quality: 'med', dpr: 1 },
+      { quality: 'low', dpr: 1 },
+      { quality: 'low', dpr: 0.75 },
+    ],
+    targetMs: 19, // median frame above this (~52 fps) -> one rung down
+    panicMs: 33, // above this (~30 fps) -> two rungs down
+    windowS: 1.2, // seconds of frames per verdict
+    settleS: 0.6, // ignore frames this long after a change (target rebuild / shader recompile)
+    calibrateFirstS: 4.5, // first visit: keep the loading page up at most this long while it settles
+    calibrateRepeatS: 1.6, // later visits (a saved rung exists)
   },
 
   // ---- boat motion (all on the rig: the gameplay position stays steady) ----

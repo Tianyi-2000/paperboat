@@ -4,6 +4,39 @@ Newest first. Status: **open** / **worked around** / **fixed** / **accepted**.
 
 ---
 
+## I22 — First time a new kind of thing appears, one short hitch (first visit only) (2026-12-03) — open
+Counting compiled shader programs in the dev build showed one ~0.3 s hitch where 22 programs compiled at once, about 6 s into sailing (something new came into view). Chrome caches compiled shaders on disk, so repeat visits don't have it. `renderer.compile()` behind the loading page only covers what already exists then; lighthouses and keepsakes are created later. Possible fix: build one of each, hidden, before the hand-off.
+
+## I21 — The loading page made the quality calibration lie (2026-12-03) — fixed
+With the opaque loading page covering the game, Chrome skips drawing the hidden canvas. The same scene measured 17.6 ms per frame covered and 32–40 ms uncovered (36.7 ms with a 97 % cover). So calibration picked rung 0 and the governor then stepped down after the hand-off: a 1.2 s freeze and a run of 30 fps frames on first visits. Fix: the loading page background is 97 % opaque. With it, first visits run at 60 fps from the hand-off (≤ 2 slow frames in 6 s, max 27.5 ms), the same as repeat visits.
+
+## I20 — Too many keepsakes floating at sea (2026-12-03) — fixed
+Upstream's density (0.42 of cells may hold a piece) assumes only ~40 % of them find open ground, about 1 piece per 7 cells. At sea nearly every candidate cell is open water, so the screen was dotted with maple leaves. Sea density is now 0.14 (`sea.game.scrapDensity`).
+
+## I19 — Choppy frame rate on 2× (Retina) screens (2026-12-03) — fixed (D17 + shader trim)
+Tianyi: *"the fps is a bit weird feel like the frame is not continuous"*. Measured in Chrome at a MacBook-like 1512×945 CSS × 2 (3024×1890 px), sailing:
+
+| setup | fps | median frame |
+|---|---|---|
+| sea, quality high (the default) | ~18 | 56 ms |
+| original walking game, high | ~29 | 32 ms |
+| sea, med | ~49 | 20 ms |
+| sea, low | 60 | 16.7 ms |
+
+At 1× density everything holds 60 fps, so my first "60 fps" check (I6) was misleading. Turning off the water mirror pass or the wave strips changes nothing; the cost is per pixel: "high" draws 5.7 M pixels with 4× MSAA plus AO, depth-of-field and bloom, and at sea almost every pixel also runs the water shader. The game loop uses a variable timestep and cell crossings cause no hitches.
+
+Fixes:
+1. **Shader trim**: deep-sea pixels (island field < −0.6) skip the ground print, the lily-pad maths and the twin-layer fetch, which open water paints over anyway. At fixed "med" on the 2× screen this took the sea from 50 to 60 fps (frames over 20 ms: ~205 → ~12 in 8 s). The plan's gate was ≥ 10 %, so it stays. The sea looks identical.
+2. **Governor (D17)**. Result on the 2× screen:
+
+   | mode | before | after | settled rung |
+   |---|---|---|---|
+   | sea | 18 fps | 60 fps (median 16.7 ms, p90 17.6 ms) | med, 1.25× |
+   | walking | 29 fps | ~50 fps (median 16.9 ms) | med, 1.25× |
+
+   At 1× it stays on rung 0 (high) at 60 fps.
+3. **Hand-off** (I21): the loading page stays up while the governor settles, and all existing shaders are compiled behind it (`renderer.compile`), so the steps and compiles happen out of sight. Production build at 2×, cold first visit, 6 s of sailing right after the loading page fades: 60 fps, p90 17.4 ms.
+
 ## I18 — Pages workflow warns that Node 20 actions are deprecated (2026-12-03) — accepted
 The deploy run succeeded, with an annotation that `actions/checkout@v4`, `setup-node@v4`, `configure-pages@v5`, `upload-artifact@v4` and `deploy-pages@v4` target Node 20 and are forced onto Node 24. Upstream's workflow; updating it needs a token with `workflow` scope (I7). Harmless for now.
 

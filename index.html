@@ -33,11 +33,142 @@
         pointer-events: none; user-select: none; opacity: 0; transition: opacity 1.4s ease;
       }
       #hint.on { opacity: 1; }
+      /* paperboat: the loading page (decision D18). Every moving part is an HTML layer animated with CSS transforms,
+         so it keeps rowing on the compositor even while the page is busy compiling. */
+      /* 97 %, not 100 %: Chrome skips drawing a canvas that is fully covered, which made the quality calibration
+         (render/governor.js) measure frames twice as cheap as they really are. 3 % of the game behind the table colour
+         is invisible, but keeps the measurement honest. */
+      #boot { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; cursor: default; background: rgba(28, 19, 13, 0.97);
+        transition: opacity 0.8s ease; font-family: Georgia, 'Times New Roman', serif; }
+      #boot.gone { opacity: 0; pointer-events: none; }
+      #boot .card { position: relative; width: min(560px, 88vw); padding: 30px 34px 24px; box-sizing: border-box; color: #5a3a28;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.25  0 0 0 0 0.12  0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E"), #f3e8cf; transform: rotate(-0.6deg); box-shadow: 0 18px 40px rgba(0,0,0,0.45), 0 2px 0 #e2d3b2 inset;
+        clip-path: polygon(0 1.2%, 6% 0, 14% 0.9%, 23% 0, 34% 0.7%, 45% 0, 57% 1%, 68% 0, 79% 0.8%, 90% 0, 100% 1.1%, 99.3% 30%, 100% 62%, 99.4% 100%, 88% 99.2%, 76% 100%, 63% 99.1%, 51% 100%, 38% 99.3%, 25% 100%, 12% 99.2%, 0 100%, 0.6% 64%, 0 31%); }
+      #boot h1 { margin: 0; text-align: center; font-weight: normal; font-style: italic; font-size: 34px; letter-spacing: 0.02em; }
+      #boot .sub { margin: 2px 0 10px; text-align: center; font-size: 12px; letter-spacing: 0.18em; text-transform: lowercase; color: #8a6e50; }
+      #boot .scene { position: relative; height: 128px; overflow: hidden; }
+      #boot .route { position: absolute; left: 4px; right: 34px; top: 80px; border-top: 2px dotted #c7ad82; }
+      #boot .lighthouse { position: absolute; right: 2px; top: 18px; }
+      #boot .lighthouse .lamp { transition: fill 0.6s; }
+      #boot.lit .lighthouse .lamp { fill: #fff1b8; filter: drop-shadow(0 0 4px #ffcf6a); }
+      #boot .waves { position: absolute; left: 0; right: 0; height: 26px; overflow: hidden; }
+      #boot .waves i { position: absolute; inset: 0 auto 0 0; width: calc(200% + 60px); background-repeat: repeat-x; will-change: transform; }
+      #boot .waves.back { top: 80px; opacity: 0.9; }
+      #boot .waves.back i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='26' viewBox='0 0 60 26'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23b9e2e2'/%3E%3Cstop offset='1' stop-color='%238cc4c6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 26 L0 11 Q7.5 1 15 9 Q22.5 1 30 9 Q37.5 1 45 9 Q52.5 1 60 11 L60 26 Z' fill='url(%23g)'/%3E%3Cpath d='M0 11 Q7.5 1 15 9 Q22.5 1 30 9 Q37.5 1 45 9 Q52.5 1 60 11' fill='none' stroke='%23fbf3df' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"); animation: pb-slide 7s linear infinite; }
+      #boot .waves.front { top: 98px; }
+      #boot .waves.front i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='26' viewBox='0 0 60 26'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%238fd0d6'/%3E%3Cstop offset='1' stop-color='%234f8f98'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 26 L0 11 Q7.5 1 15 9 Q22.5 1 30 9 Q37.5 1 45 9 Q52.5 1 60 11 L60 26 Z' fill='url(%23g)'/%3E%3Cpath d='M0 11 Q7.5 1 15 9 Q22.5 1 30 9 Q37.5 1 45 9 Q52.5 1 60 11' fill='none' stroke='%23fbf3df' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"); animation: pb-slide 4.6s linear infinite reverse; }
+      #boot .track { position: absolute; left: 0; top: 34px; width: 120px; height: 64px; transform: translateX(0); transition: transform 0.6s ease-out; will-change: transform; }
+      #boot .bob { position: absolute; inset: 0; animation: pb-bob 2.3s ease-in-out infinite; transform-origin: 60px 50px; will-change: transform; }
+      #boot .hull { position: absolute; left: 0; top: 0; }
+      #boot .oar { position: absolute; left: 56px; top: 36px; width: 60px; height: 10px; transform-origin: 14px 5px; animation: pb-row 1.25s ease-in-out infinite; will-change: transform; }
+      #boot .oar.far { left: 61px; top: 34px; opacity: 0.75; }
+      #boot .wake { position: absolute; left: -6px; top: 50px; width: 40px; height: 14px; }
+      #boot .wake b { position: absolute; right: 0; top: 4px; width: 12px; height: 3px; border-radius: 50%; background: #fbf3df;
+        animation: pb-wake 1.6s linear infinite; will-change: transform, opacity; }
+      #boot .wake b:nth-child(2) { top: 9px; animation-delay: -0.55s; }
+      #boot .wake b:nth-child(3) { top: 1px; animation-delay: -1.1s; }
+      #boot .status { margin: 10px 0 0; text-align: center; font-size: 13px; letter-spacing: 0.14em; color: #7a6248; min-height: 1.3em; }
+      #boot .status .pct { font-variant-numeric: tabular-nums; }
+      #boot button { display: block; margin: 12px auto 0; padding: 7px 20px 8px; font: italic 15px Georgia, serif; color: #5a3a28; cursor: pointer;
+        background: #fbf3df; border: 0; box-shadow: 0 2px 0 #d6c29b, 0 4px 10px rgba(60,35,15,0.25); transform: rotate(0.8deg); }
+      #boot button[hidden] { display: none; }
+      #boot.failed .oar { animation-play-state: paused; }
+      @keyframes pb-slide { from { transform: translateX(0); } to { transform: translateX(-60px); } }
+      @keyframes pb-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3px) rotate(1.6deg); } }
+      /* stroke: blade in the water forward (bow side), pulled back toward the stern, lifted out, swung forward in the air */
+      @keyframes pb-row { 0% { transform: rotate(40deg); } 50% { transform: rotate(132deg); } 62% { transform: translateY(-5px) rotate(140deg); }
+        90% { transform: translateY(-5px) rotate(36deg); } 100% { transform: rotate(40deg); } }
+      @keyframes pb-wake { 0% { transform: translateX(0) scale(1); opacity: 0.9; } 100% { transform: translateX(-30px) scale(0.5); opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { #boot * { animation: none !important; transition: none !important; } }
+
     </style>
   </head>
   <body>
     <canvas id="atlas" tabindex="0"></canvas>
     <div id="hint">WASD / click to walk &nbsp;·&nbsp; Shift run &nbsp;·&nbsp; Ctrl slow &nbsp;·&nbsp; Tab map &nbsp;·&nbsp; N night &nbsp;·&nbsp; M music &nbsp;·&nbsp; V view</div>
+    <!-- paperboat: loading page (decision D18). Shown at once, before the game script arrives; see window.__boot below. -->
+    <div id="boot" role="progressbar" aria-label="Loading Paperboat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="card">
+        <h1>Paperboat</h1>
+        <p class="sub">a little boat on a paper sea</p>
+        <div class="scene">
+          <div class="route"></div>
+          <div class="lighthouse"><svg viewBox="0 0 30 72" width="30" height="72" aria-hidden="true"><ellipse cx="15" cy="68" rx="14" ry="4" fill="#8d8275"/><path d="M8 66 L10 30 H20 L22 66 Z" fill="#f4ecd9"/><path d="M8.6 56 H21.4 L21.9 63 H8.1 Z M9.6 40 H20.4 L20.9 48 H9.1 Z" fill="#c4553a"/><rect x="7" y="27" width="16" height="3" rx="1" fill="#5a3a28"/><rect class="lamp" x="10" y="18" width="10" height="9" rx="1.5" fill="#ffd98a"/><path d="M8 18 L15 9 L22 18 Z" fill="#c4553a"/></svg></div>
+          <div class="waves back"><i></i></div>
+          <div class="track">
+            <div class="wake"><b></b><b></b><b></b></div>
+            <div class="bob">
+              <div class="oar far"><svg viewBox="0 0 60 10" width="60" height="10" aria-hidden="true"><path d="M2 5 H46" stroke="#7a4e34" stroke-width="2.6" stroke-linecap="round"/><path d="M44 5 Q50 1 59 3 Q60 5 59 7 Q50 9 44 5 Z" fill="#7a4e34"/><circle cx="14" cy="5" r="1.6" fill="#5a3a28"/></svg></div>
+              <div class="hull"><svg viewBox="0 0 120 64" width="120" height="64" aria-hidden="true"><path d="M60 44 L66 26 Q68 20 74 21 L79 22" fill="none" stroke="#b85a3c" stroke-width="4" stroke-linecap="round"/><path d="M52 44 L55 25 Q60 19 66 23 L69 44 Z" fill="#b85a3c"/><circle cx="61" cy="17" r="6.2" fill="#eec39a" stroke="#c9946a" stroke-width="0.8"/><path d="M54.5 12.8 Q55.6 4.6 61 4.6 Q66.4 4.6 67.5 12.8 Z" fill="#e8b84a"/><path d="M54.7 10.9 H67.3 L67.6 12.9 H54.4 Z" fill="#c4553a"/><ellipse cx="61" cy="13.2" rx="12" ry="2.8" fill="#efc65a"/><path d="M6 36 Q9 52 24 55 L94 55 Q109 52 115 34 L98 39 L22 39 Z" fill="#ecdcb6" stroke="#bfa57a" stroke-width="1.1" stroke-linejoin="round"/><path d="M8.5 42 L111.5 40 L109.5 45 L10.5 46.5 Z" fill="#c4553a"/><path d="M6 36 L22 39 L98 39 L115 34" fill="none" stroke="#fbf6ea" stroke-width="1.6" stroke-linejoin="round"/><path d="M24 55 L94 55" stroke="#d6c29b" stroke-width="1.2"/></svg></div>
+              <div class="oar"><svg viewBox="0 0 60 10" width="60" height="10" aria-hidden="true"><path d="M2 5 H46" stroke="#9a6640" stroke-width="2.6" stroke-linecap="round"/><path d="M44 5 Q50 1 59 3 Q60 5 59 7 Q50 9 44 5 Z" fill="#9a6640"/><circle cx="14" cy="5" r="1.6" fill="#5a3a28"/></svg></div>
+            </div>
+          </div>
+          <div class="waves front"><i></i></div>
+        </div>
+        <p class="status"><span class="msg">unfolding the sea</span><span class="sep"> · </span><span class="pct">0</span><span class="pc">%</span></p>
+        <button type="button" hidden>try again</button>
+      </div>
+    </div>
+    <script>
+      // paperboat: loading progress (decision D18). main.js calls __boot.stage('assets' | 'world' | 'calibrate'), done(), fail(err).
+      // Downloads (0-80 %): bytes of finished /models/ and /textures/ files (PerformanceObserver) against the total that
+      // vite.config.js writes in below. Between files the boat creeps on slowly, so it never looks stuck.
+      (function () {
+        var TOTAL = Number('%PAPERBOAT_BOOT_BYTES%') || 15000000;
+        var root = document.getElementById('boot');
+        var track = root.querySelector('.track'), scene = root.querySelector('.scene');
+        var msg = root.querySelector('.msg'), pct = root.querySelector('.pct'), btn = root.querySelector('button');
+        var sep = root.querySelector('.sep'), pc = root.querySelector('.pc');
+        var loaded = 0, seen = {}, stage = 'assets', shown = 0, lastGain = Date.now(), over = false, t0 = Date.now();
+        var TEXT = { assets: 'unfolding the sea', world: 'folding the islands', calibrate: 'launching the boat', done: 'off we go' };
+        function take(list) {
+          list.forEach(function (e) {
+            if (!/\/(models|textures)\//.test(e.name) || seen[e.name]) return;
+            seen[e.name] = 1; loaded += e.decodedBodySize || e.encodedBodySize || 0; lastGain = Date.now();
+          });
+        }
+        try { new PerformanceObserver(function (l) { take(l.getEntries()); }).observe({ type: 'resource', buffered: true }); }
+        catch (e) { /* old browser: the creep alone moves the boat */ }
+        function goal() { return stage === 'assets' ? 0.8 * Math.min(1, loaded / TOTAL) : stage === 'world' ? 0.88 : stage === 'calibrate' ? 0.96 : 1; }
+        function paint() {
+          var max = Math.max(0, scene.clientWidth - 120 - 40);
+          track.style.transform = 'translateX(' + (shown * max).toFixed(1) + 'px)';
+          var p = Math.round(shown * 100); pct.textContent = p; root.setAttribute('aria-valuenow', p);
+        }
+        function tick() {
+          if (over) return;
+          var g = goal(), cap = stage === 'done' ? 1 : Math.min(0.99, g + 0.05);
+          if (shown < g) shown += Math.max(0.002, (g - shown) * 0.2);
+          else if (shown < cap) shown += 0.0007;
+          if (shown > 1) shown = 1;
+          if (stage === 'assets' && Date.now() - lastGain > 15000) msg.textContent = 'slow seas, still rowing';
+          else msg.textContent = TEXT[stage];
+          if (Date.now() - t0 > 90000 && stage !== 'done') return fail({ hang: true });
+          paint();
+          setTimeout(tick, 120);
+        }
+        function fail(err) {
+          if (over) return; over = true;
+          root.classList.add('failed');
+          var gl = err && /webgl/i.test(String((err && err.message) || err));
+          msg.textContent = err && err.hang ? 'the boat is taking very long' : gl ? 'this browser can\u2019t draw the 3D sea (WebGL is off)' : 'the boat ran aground';
+          sep.hidden = pct.hidden = pc.hidden = true;
+          btn.hidden = false;
+        }
+        btn.addEventListener('click', function () { location.reload(); });
+        try { var c = document.createElement('canvas'); if (!c.getContext('webgl2')) fail({ message: 'WebGL2 missing' }); } catch (e) { /* let the game try */ }
+        window.__boot = {
+          stage: function (s) { if (!over && TEXT[s]) stage = s; },
+          done: function () {
+            if (over) return; stage = 'done'; shown = 1; paint(); msg.textContent = TEXT.done; root.classList.add('lit'); over = true;
+            document.documentElement.dataset.boot = 'done';
+            setTimeout(function () { root.classList.add('gone'); setTimeout(function () { root.remove(); }, 900); }, 450);
+          },
+          fail: fail,
+        };
+        tick();
+      })();
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

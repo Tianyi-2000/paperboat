@@ -613,6 +613,10 @@ vec3 pageColor() {
   vec4 base4 = textureGrad(uAtlas, vec3(uv, layer), dx, dy);
   float twinLayer = (gb & 192) == 192 ? ${(modelIds.length * 2 + VAR_N + 2).toFixed(1)} + layer * 0.5 : (gb & 64) != 0 ? ${(modelIds.length * 2).toFixed(1)} + layer * 0.5 : (gb & 128) != 0 ? ${(modelIds.length * 2).toFixed(1)} + ${VAR_N.toFixed(1)} + (layer == ${((modelIndex.get('meadow') ?? 0) * 2).toFixed(1)} ? 0.0 : 1.0) : layer + 1.0;
   vec3 flat_ = textureGrad(uAtlas, vec3(uv, twinLayer), dx, dy).rgb;
+  // paperboat: the island field and a deep-sea test up front, so the ground print can be skipped under open water (I19)
+  float gSeaF = 4.0;
+  if (uSea.z > 0.5) gSeaF = texture2D(uSeaField, (mod(ci + uAnchorMod, uSea.w) + f) * uSea.x).r;
+  bool gDeepSea = int(layer * 0.5 + 0.25) == ${modelIndex.has('sea') ? modelIndex.get('sea') : -1} && gSeaF < -0.6;
   ${groundBodyGLSL(bakeSize)}
   // neighbour cells of this quadrant (ink halo + biome blend)
   vec2 hq = sign(f - 0.5);

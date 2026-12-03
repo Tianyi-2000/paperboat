@@ -233,7 +233,7 @@ export function groundBodyGLSL(bakeSize) {
   float isProp = smoothstep(0.03, 0.12, distance(base4.rgb, flat_));
   vec3 base = base4.rgb;
   gPathM = pathMask(base4.rgb) * float((gb >> 5) & 1);
-  ${on ? /* glsl */ `{
+  ${on ? /* glsl */ `if (!gDeepSea) {   // paperboat: open sea paints over all of this (I19)
     const vec3 GC = ${v3(GC)}; const vec3 PC = ${v3(PC)};
     const vec2 CG0 = vec2(1.02, 0.535); const vec2 CKD = vec2(0.212, 0.11); const float CKD2 = 0.05704;   // chroma (r/g, b/g) of the baked ground, and the step to the baked road
     // soft, wobbling read of the print: a fine hand-cut wobble + a slow one (gentle width variation of roads / beds)
@@ -555,9 +555,7 @@ export function waterBodyGLSL(kinds) {
   const chain = kinds.map((k) => `if (mi == ${k.index}) { wk = ${k.kind}; wd = vec3(${k.disc ? [k.disc[0] / (TILE_SIZE / 2), k.disc[1] / (TILE_SIZE / 2), k.disc[2] / (TILE_SIZE / 2)].map((v) => v.toFixed(4)).join(', ') : '0.0, 0.0, 1.0'}); }`).join(' else ');
   return /* glsl */ `
   gWatGlow = 0.0; gWatRefl = vec4(0.0); gWatCol = vec3(0.0);
-  float gSeaF = 4.0; float gSeaW = 0.0;
-  if (uSea.z > 0.5) { gSeaF = texture2D(uSeaField, (mod(ci + uAnchorMod, uSea.w) + f) * uSea.x).r; }
-  gSeaW = fwidth(gSeaF);
+  float gSeaW = fwidth(gSeaF);   // gSeaF / gDeepSea: sampled in pageColor() before the ground print (book.js)
   {
     int mi = int(layer * 0.5 + 0.25);
     int wk = 0; vec3 wd = vec3(0.0, 0.0, 1.0);
@@ -602,7 +600,7 @@ export function waterBodyGLSL(kinds) {
       // round 3: where the marks gather: along the bank and around whatever folds flat onto / stands in the water
       float bankB = smoothstep(0.52, 0.6, wa) * (1.0 - smoothstep(0.66, 0.88, wa));
       float gwd = max(1.0, 0.03125 / max(max(length(dx), length(dy)), 1e-6));
-      float propN = smoothstep(0.02, 0.1, distance(textureGrad(uAtlas, vec3(uv, twinLayer), dx * gwd, dy * gwd).rgb, textureGrad(uAtlas, vec3(uv, layer), dx * gwd, dy * gwd).rgb));
+      float propN = seaK ? 0.0 : smoothstep(0.02, 0.1, distance(textureGrad(uAtlas, vec3(uv, twinLayer), dx * gwd, dy * gwd).rgb, textureGrad(uAtlas, vec3(uv, layer), dx * gwd, dy * gwd).rgb));
       float clW = clamp(max(bankB * 0.75, propN), 0.0, 1.0);
       vec3 W = mix(cSh, cDp, mix(dpt, dst, 0.62 * (1.0 - ice)));
       W *= 0.94 + 0.12 * wNoise(wq, 2.5);
@@ -636,6 +634,7 @@ export function waterBodyGLSL(kinds) {
           float rd = length(rc * vec2(1.0, 1.45));
           float ring = max(max(1.0 - smoothstep(0.004, 0.004 + wpx, abs(rd - (0.02 + 0.15 * rt))), (1.0 - smoothstep(0.004, 0.004 + wpx, abs(rd - (0.012 + 0.1 * rt)))) * 0.75), (1.0 - smoothstep(0.0035, 0.0035 + wpx, abs(rd - (0.006 + 0.05 * rt)))) * 0.55);
           rip = max(rip, step(rh, 0.16 + 0.5 * smoothstep(0.0, 0.6, clW)) * ring * (1.0 - rt) * smoothstep(0.0, 0.12, rt) * 0.85);
+          if (!seaK) {   // paperboat: no pads at sea, so skip the maths (I19)
           // lily pads (none on snow): they turn and bob a little, each with its own shadow on the water
           vec2 pg = wq / 0.32; vec2 pid = mod(floor(pg), 800.0); float ph = wHash(pid + 41.3);
           vec2 pc = (fract(pg) - 0.5) * 0.32 - (vec2(wHash(pid + 2.9), wHash(pid + 77.1)) - 0.5) * 0.13 - 0.006 * vec2(sin(T * 0.5 + ph * 30.0), cos(T * 0.41 + ph * 17.0));
@@ -651,6 +650,7 @@ export function waterBodyGLSL(kinds) {
           vec2 lfc = pc - vec2(0.014, -0.01); float lfa = atan(lfc.y, lfc.x); float lfr = length(lfc);
           lilyF = (1.0 - smoothstep(0.03 - wpx, 0.03 + wpx, lfr / (0.7 + 0.3 * cos(lfa * 5.0 + ph * 6.0)))) * pin * step(fract(ph * 11.3), 0.45);
           lilyC = 1.0 - smoothstep(0.009, 0.009 + wpx, lfr);
+          }
           if (seaK) {
             float fn = wNoise(wq + vec2(0.012 * sin(T * 0.7 + wq.y * 9.0), 0.012 * cos(T * 0.6 + wq.x * 9.0)), 24.0);
             float lap = 0.5 + 0.5 * sin(T * 0.9 - gSeaF * 9.0 + wNoise(wq, 0.7) * 6.0);   // the surf line breathes in and out

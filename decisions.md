@@ -4,6 +4,24 @@ Newest first. Each entry: options → what was chosen → why (Tianyi's own word
 
 ---
 
+## D19 — The loading page is 97 % opaque, not 100 % (2026-12-03) **(Claude's suggestion)**
+- Chrome stops drawing a fully covered canvas, which made the calibration behind the loading page measure frames twice as cheap as they really are (I21). At 97 % over the dark table colour the game behind is invisible to the eye, but Chrome keeps drawing it and the measurement is honest.
+
+## D18 — A paper loading page with a little man rowing (2026-12-03)
+- Tianyi: *"there's a loading page (same art style), and the loading bar is like a little man in the boat rowing … so they know its moving, cuz they might just close it when the page is freezed"*.
+- How **(Claude's choices)**:
+  - The page is inline in `index.html`, so it shows before the 1 MB game script arrives.
+  - It is a cream paper card on upstream's dark table: a little rowing boat moves along a dotted route toward a lighthouse as the download progresses, with paper wave strips sliding underneath.
+  - Everything moves with CSS transforms on HTML layers, so it keeps moving even while the page is busy compiling. (Animations inside an SVG would freeze.)
+  - Progress is real (bytes of finished files vs. a total that Vite writes into the page), then "folding the islands" (set-up), then a short calibration (D17).
+  - Never a silent freeze: "slow seas, still rowing…" after 15 s without progress, and on an error or a 90 s hang, "the boat ran aground" with a try-again button.
+
+## D17 — Automatic quality: lower resolution first, then effects (2026-12-03) **(Claude's suggestion)**
+- Options: hand-tune the sea shader / pick a fixed lower default / **measure each device and step down a ladder until it's smooth**.
+- Chosen: a governor walks a 6-rung ladder (high@2× → high@1.5× → med@1.25× → med@1× → low@1× → low@0.75×) whenever the median frame is over 19 ms (more than 33 ms: two rungs). It only steps down within a session (no flicker), and remembers the rung per browser; the next visit starts one rung better and settles behind the loading page. After each step it compiles every shader in the scene at once, behind the loading page. `?quality=` still forces a fixed level.
+- Plus a measured shader trim: open-sea pixels skip the ground print, the lily-pad maths and the twin fetch (50 → 60 fps at fixed "med" on the 2× screen; the plan's keep-gate was ≥ 10 %).
+- Why: the cost is per pixel and depends on the screen and GPU (I19); a 2× laptop and a 1× desktop need different settings, and one tuned shader wouldn't fix both.
+
 ## D16 — Publish: commit, push, GitHub Pages from `main` (2026-12-03)
 - Tianyi: *"commit and push it, turn on github pages"*.
 - How **(Claude's choices)**: commit on `sea`, push it, then fast-forward the fork's `main` to `sea`. The Pages workflow that came with upstream only deploys from `main`, and we can't edit workflows (I7). Turn on Actions for the fork and set Pages to "GitHub Actions". The page is retitled **Paperboat**, with credit and its share links pointing at our own URL, not upstream's site.

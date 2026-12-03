@@ -6,6 +6,8 @@ import { qualitySettings } from '../core/config.js';
 
 export function createRenderer({ canvas, quality = 'high' }) {
   let q = qualitySettings(quality);
+  let dprCap = Infinity; // paperboat: render/governor.js lowers this before it lowers the quality preset
+  const ratio = () => Math.min(window.devicePixelRatio || 1, q.maxDpr, dprCap);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -19,14 +21,16 @@ export function createRenderer({ canvas, quality = 'high' }) {
     renderer,
     /** CSS-pixel size of the canvas; pixel ratio is clamped by the quality level. */
     setSize(width, height) {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.maxDpr));
+      renderer.setPixelRatio(ratio());
       renderer.setSize(width, height, false);
     },
     setQuality(level) {
       q = qualitySettings(level);
       renderer.shadowMap.enabled = q.shadows;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.maxDpr));
+      renderer.setPixelRatio(ratio());
     },
+    /** paperboat: cap the pixel ratio (applied on the next setSize). */
+    setDprCap(x) { dprCap = x > 0 ? x : Infinity; },
     dispose() { renderer.dispose(); },
   };
 }
