@@ -15,6 +15,7 @@ One entry per working session, newest first.
 - **Phase 3, the paper-theatre sea**: scalloped cut-paper wave strips that fold up around the boat and sway like a stage wave machine; a wake of cream chevrons; wind streaks.
 - **Phase 4, light goals**: lighthouses that fold up on beaches and light when you sail past (with a night beam); upstream's keepsakes floating on the water; the Tab chart paints the sea and charts a 3 × 3 patch around the boat.
 - Checked: `npm run build` passes; 60 fps in headless Chrome; `?walk=1` still gives the original game unchanged.
+- **Published** (Tianyi: "commit and push it, turn on github pages"): committed on `sea`, fast-forwarded `main`, pushed both. Actions and Pages are on for the fork; the deploy run passed. **Live: https://tianyi-2000.github.io/paperboat/**: opened in headless Chrome, the boat sails, no console errors (D16).
 - Screenshots: `docs/shots/2026-12-03-*.jpg`.
 
 **Changed**
@@ -29,7 +30,7 @@ One entry per working session, newest first.
 - `?seed=3` another sea, `?walk=1` the original walking game, `?ghost=1` the boat ignores land.
 
 **Stuck or waiting**
-- Nothing blocking. **Commit / push are waiting for Tianyi's go-ahead.**
+- Nothing blocking. Published; from now on, a push to `main` redeploys the site.
 - Needs Tianyi: how it *feels* to sail (speed, turning, wind changes) and how it *sounds* (I16), since headless runs are muted.
 - Open: I16 sound, I14 no touch controls, I5 pop-up vs boat speed (looks fine so far), I15 island colour (taste question).
 
@@ -37,4 +38,4 @@ One entry per working session, newest first.
 1. Tianyi plays it, then tune the feel in `src/core/config/sea.js`.
 2. Sea sound: a soft wash ambience, splash and creak voices.
 3. Touch: tap the left / right half of the screen for the rudder, swipe up / down for the sail.
-4. Decide whether to commit and push the `sea` branch, and turn on GitHub Pages.
+4. (done) commit, push, GitHub Pages.

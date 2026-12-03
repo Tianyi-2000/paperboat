@@ -4,6 +4,9 @@ Newest first. Status: **open** / **worked around** / **fixed** / **accepted**.
 
 ---
 
+## I18 — Pages workflow warns that Node 20 actions are deprecated (2026-12-03) — accepted
+The deploy run succeeded, with an annotation that `actions/checkout@v4`, `setup-node@v4`, `configure-pages@v5`, `upload-artifact@v4` and `deploy-pages@v4` target Node 20 and are forced onto Node 24. Upstream's workflow; updating it needs a token with `workflow` scope (I7). Harmless for now.
+
 ## I17 — A boat can't reach lamps inside islands (2026-12-03) — accepted
 Lamps on island tiles (cottage doors, posts) are mostly further inland than the 1.6 catch radius. Lighthouses are the sea's lamps; lamps near a beach can still be caught from the water.
 
