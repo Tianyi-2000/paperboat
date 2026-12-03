@@ -380,6 +380,8 @@ vec3 scrapBend( vec3 p ) {
     return b;
   }
   const defs = new Map(); // cellKey -> { key, kind, cx, cz, x, y, z, gone } | null
+  const seaField = world.wfc && typeof world.wfc.field === 'function' ? world.wfc.field : null; // paperboat
+  const seaClear = (CONFIG.sea && CONFIG.sea.game && CONFIG.sea.game.scrapSeaClear) || 0.3;
   function defAt(cx, cz) {
     const k = cellKey(cx, cz);
     let d = defs.get(k);
@@ -400,6 +402,8 @@ vec3 scrapBend( vec3 p ) {
         const ox = (hash2f(cx * 3 + 1, cz * 3 + i * 7, HASH_B) - 0.5) * 2 * S.spread;
         const oz = (hash2f(cx * 3 + i * 5, cz * 3 + 1, HASH_B + 17) - 0.5) * 2 * S.spread;
         const x = cx * TILE_SIZE + ox; const z = cz * TILE_SIZE + oz;
+        // paperboat: at sea the pieces float on open water (the island field well below the water line)
+        if (seaField) { if (seaField(x, z) < -seaClear) d = { key: cx + ',' + cz, kind, cx, cz, x, y: world.heightAt(x, z), z, gone: false }; continue; }
         const surf = world.surfaceAt(x, z);
         if (surf !== 'grass' && surf !== 'path') continue;
         if (world.clearance(x, z) < (pass === 0 ? S.openClearance : S.minClearance)) continue;

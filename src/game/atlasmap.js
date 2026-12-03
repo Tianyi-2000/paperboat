@@ -488,6 +488,31 @@ export function createAtlasMap(ctx) {
 
   // ---- the map: explored cells as a printed patchwork ------------------------------------------------------------
   function cellInfo(cx, cz) { try { return wfc.get(cx, cz); } catch { return null; } }
+  // paperboat: a sea cell is charted from the island field (water by depth, sand, grass), not from a tile thumbnail
+  const seaField = wfc && typeof wfc.field === 'function' ? wfc.field : null;
+  const seaThumbs = new Map();
+  const SEA_N = 12;
+  const rgb = (hex) => { const v = parseInt(hex.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+  const SEA_DEEP = rgb('#3f7f92'); const SEA_SHALLOW = rgb('#8cc9c0'); const SEA_SAND = rgb('#ead4a2');
+  function seaThumb(cx, cz, biome) {
+    const k = cx + ',' + cz;
+    let cv = seaThumbs.get(k);
+    if (cv) return cv;
+    cv = document.createElement('canvas'); cv.width = SEA_N; cv.height = SEA_N;
+    const ctx2 = cv.getContext('2d'); const img = ctx2.createImageData(SEA_N, SEA_N);
+    const grass = rgb(BIOME_GROUND[biome] || BIOME_GROUND.heartland);
+    for (let j = 0; j < SEA_N; j++) for (let i = 0; i < SEA_N; i++) {
+      const f = seaField((cx - 0.5 + (i + 0.5) / SEA_N) * TILE_SIZE, (cz - 0.5 + (j + 0.5) / SEA_N) * TILE_SIZE);
+      let c;
+      if (f < 0) { const t = Math.min(1, -f / 2.5); c = SEA_SHALLOW.map((v, q) => v + (SEA_DEEP[q] - v) * t); }
+      else c = f < 0.3 ? SEA_SAND : grass;
+      const o = (j * SEA_N + i) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+    }
+    ctx2.putImageData(img, 0, 0);
+    if (seaThumbs.size > 4000) seaThumbs.clear();
+    seaThumbs.set(k, cv);
+    return cv;
+  }
   const ownArt = (id) => { const m = MODELS[id]; const b = m && m.biomes; if (!b) return false; const ks = Object.keys(b).filter((q) => b[q] > 0); return ks.length === 1 && ks[0] !== 'heartland'; };
 
   function drawMap() {
@@ -534,7 +559,9 @@ export function createAtlasMap(ctx) {
         const biome = info.biome || cells.get(key(cx, cz)) || 'heartland';
         const x = X(cx - 0.5); const y = Y(cz - 0.5); const sz = ppc + 0.6;
         const idx = th ? th.index.get(info.model) : undefined;
-        if (th && idx !== undefined) {
+        if (seaField && info.model === 'sea') {
+          l.imageSmoothingEnabled = true; l.drawImage(seaThumb(cx, cz, biome), x, y, sz, sz);
+        } else if (th && idx !== undefined) {
           l.save();
           l.translate(X(cx), Y(cz)); l.rotate((info.rot || 0) * Math.PI / 2);
           l.drawImage(th.canvas, (idx % th.cols) * th.S + 1, Math.floor(idx / th.cols) * th.S + 1, th.S - 2, th.S - 2, -sz / 2, -sz / 2, sz, sz);

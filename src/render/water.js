@@ -85,6 +85,7 @@ export function groundConfig() { return { ...GROUND_DEFAULTS, ...((CONFIG.book &
  * disc = [u east, v south, radius] in world units (ponds only).
  */
 export function waterKind(id) {
+  if (id === 'sea') return { kind: 7, disc: null }; // paperboat: open sea, mask from the island field (uSeaField)
   const m = MODELS[id];
   if (!m || !m.tags || !m.tags.includes('water')) return { kind: 0, disc: null };
   const W = CONFIG.world || {};
@@ -158,6 +159,8 @@ uniform vec4 uWat;    // x: time (s), y: ripple opacity, z: reflection, w: float
 uniform vec4 uWat2;   // x: flow speed, y: caustic, z: night streak, w: enabled
 uniform vec4 uGnd;    // x: mottle, y: clumps, z: seam factor, w: path treatment
 uniform vec3 uWatPal[${NB * 4}];
+uniform sampler2D uSeaField;  // paperboat: island field torus (r = signed distance to the water line, world units; < 0 = sea)
+uniform vec4 uSea;            // x: 1 / torus cells, y: beach width factor (land side), z: 1 = sea world, w: torus cells
 float gWatGlow;
 float gPathM;              // round 3: road mask of the ground print (book.js biome path tones use it)
 uniform sampler2D uReflTex;   // planar mirror pass (rgb = lit colour, a = coverage)
@@ -552,6 +555,9 @@ export function waterBodyGLSL(kinds) {
   const chain = kinds.map((k) => `if (mi == ${k.index}) { wk = ${k.kind}; wd = vec3(${k.disc ? [k.disc[0] / (TILE_SIZE / 2), k.disc[1] / (TILE_SIZE / 2), k.disc[2] / (TILE_SIZE / 2)].map((v) => v.toFixed(4)).join(', ') : '0.0, 0.0, 1.0'}); }`).join(' else ');
   return /* glsl */ `
   gWatGlow = 0.0; gWatRefl = vec4(0.0); gWatCol = vec3(0.0);
+  float gSeaF = 4.0; float gSeaW = 0.0;
+  if (uSea.z > 0.5) { gSeaF = texture2D(uSeaField, (mod(ci + uAnchorMod, uSea.w) + f) * uSea.x).r; }
+  gSeaW = fwidth(gSeaF);
   {
     int mi = int(layer * 0.5 + 0.25);
     int wk = 0; vec3 wd = vec3(0.0, 0.0, 1.0);
@@ -560,20 +566,25 @@ export function waterBodyGLSL(kinds) {
       float T = uWat.x;
       // round 3: the bank line wanders (noise-warped mask): uneven width, small inlets and spits
       float wa0 = base4.a;
-      float wwin = smoothstep(0.03, 0.3, wa0) * (1.0 - smoothstep(0.75, 0.98, wa0)) * (wk == 6 ? 0.45 : 1.0);
+      bool seaK = wk == 7;
+      // paperboat: the sea's mask is the island field: 0.5 at the water line, 1 about 0.2 units out, 0 at the top of the beach
+      if (seaK) wa0 = clamp(gSeaF < 0.0 ? 0.5 - gSeaF * 2.5 : 0.5 - gSeaF * uSea.y, 0.0, 1.0);
+      float wwin = smoothstep(0.03, 0.3, wa0) * (1.0 - smoothstep(0.75, 0.98, wa0)) * (wk == 6 ? 0.45 : seaK ? 0.3 : 1.0);
       float wa = clamp(wa0 + wwin * ((wNoise(wq + 1.9, 2.0) - 0.5) * 0.22 + (wNoise(wq + 6.3, 7.0) - 0.5) * 0.09
         + 0.17 * smoothstep(0.68, 0.9, wNoise(wq + 40.0, 1.25)) - 0.12 * smoothstep(0.7, 0.9, wNoise(wq + 70.0, 1.25))), 0.0, 1.0);
-      float aw = clamp(waW * 0.75, 0.008, 0.12);
+      float aw = clamp((seaK ? gSeaW * 2.5 : waW) * 0.75, 0.008, 0.12);
       float wm = smoothstep(0.5 - aw, 0.5 + aw, wa);
       #define WPAL(o) (w0 * uWatPal[b0 * 4 + o] + w1 * uWatPal[b1 * 4 + o] + w2 * uWatPal[b2 * 4 + o] + w3 * uWatPal[b3 * 4 + o])
       vec3 cSh = WPAL(0); vec3 cDp = WPAL(1); vec3 cRim = WPAL(2); vec3 cFl = WPAL(3);
+      if (seaK) { cDp = mix(cDp, vec3(0.016, 0.13, 0.25), 0.55); cSh = mix(cSh, vec3(0.2, 0.55, 0.58), 0.25); }   // paperboat: open sea leans blue
       float snowW = (b0 == 2 ? w0 : 0.0) + (b1 == 2 ? w1 : 0.0) + (b2 == 2 ? w2 : 0.0) + (b3 == 2 ? w3 : 0.0);
       float blosW = (b0 == 3 ? w0 : 0.0) + (b1 == 3 ? w1 : 0.0) + (b2 == 3 ? w2 : 0.0) + (b3 == 3 ? w3 : 0.0);
-      bool pondK = wk == 1 || wk == 6;
+      bool pondK = wk == 1 || wk == 6 || seaK;
       float ice = wk == 6 ? 1.0 : 0.0;
       // flow frame
       vec2 sc = wq; vec2 tl = vec2(0.0); float ctr; float sScale = 1.0;
-      if (pondK) { ctr = 1.0 - smoothstep(0.1, 0.95, distance(l, wd.xy) / wd.z); }
+      if (seaK) { ctr = smoothstep(0.35, 3.2, -gSeaF); }   // deeper (darker) away from the islands
+      else if (pondK) { ctr = 1.0 - smoothstep(0.1, 0.95, distance(l, wd.xy) / wd.z); }
       else {
         if (wk == 3) { vec2 r = l - vec2(1.0, -1.0); float rl = max(length(r), 1e-3); sc = vec2(atan(r.y, -r.x) * 1.2732395 - 1.0, rl - 1.0); tl = vec2(r.y, -r.x) / rl; sScale = 1.2732395; }
         else if (wk == 4) { sc = l; tl = vec2(1.0, 0.0); }
@@ -599,7 +610,7 @@ export function waterBodyGLSL(kinds) {
       float rcol = wNoise(vec2(wq.x, 3.0), 11.0);   // column noise: the mirror reads as reed / trunk streaks of uneven length
       vec2 ro = vec2(0.03 * sin(wq.y * WKF(2200) + T * 1.3) * (1.0 - ice), -(0.11 + 0.2 * rcol)) / ${H};
       for (int i = 0; i < 3; i++) { if (i < rot) ro = vec2(ro.y, -ro.x); }
-      float aN = textureGrad(uAtlas, vec3(uv + vec2(ro.x, -ro.y) * 0.5, layer), dx, dy).a;
+      float aN = seaK ? wa : textureGrad(uAtlas, vec3(uv + vec2(ro.x, -ro.y) * 0.5, layer), dx, dy).a;   // sea: the mirror pass does the banks
       float refl = clamp((wa - aN) * 3.0, 0.0, 1.0) * (0.55 + 0.45 * smoothstep(0.25, 0.6, rcol)) * uWat.z * mix(1.0, 0.4, ice) * (uRefl.x > 0.0 ? uRefl2.y : 1.0);
       refl *= mix(0.7 + 0.3 * sin(wq.y * WKF(3400) + 1.5 * sin(wq.x * WKF(500) + T * 0.9)), 1.0, ice);
       W = mix(W, W * vec3(0.36, 0.5, 0.44) + vec3(0.03, 0.034, 0.004), refl);
@@ -631,7 +642,7 @@ export function waterBodyGLSL(kinds) {
           vec2 pl = -pc / ${H};
           for (int i = 0; i < 3; i++) { if (i < rot) pl = vec2(pl.y, -pl.x); }
           float pdc = distance(l + pl, wd.xy) / wd.z;   // pad centre, 0 = middle of the pond, 1 = bank
-          float pin = step(ph, 0.22 + 0.3 * smoothstep(0.3, 0.6, pdc) + 0.6 * smoothstep(0.36, 0.6, wNoise(wq + 33.0, 1.5))) * step(pdc, 0.74) * (1.0 - snowW) * uWat.w;
+          float pin = step(ph, 0.22 + 0.3 * smoothstep(0.3, 0.6, pdc) + 0.6 * smoothstep(0.36, 0.6, wNoise(wq + 33.0, 1.5))) * step(pdc, 0.74) * (1.0 - snowW) * uWat.w * (seaK ? 0.0 : 1.0);
           float pr_ = 0.056 + 0.024 * fract(ph * 5.7);
           vec2 pd2 = wPad(pc, pr_, ph * 6.2832 + 0.25 * sin(T * 0.3 + ph * 9.0), wpx);
           flo = pd2.x * pin; floInk = pd2.y;
@@ -640,6 +651,11 @@ export function waterBodyGLSL(kinds) {
           vec2 lfc = pc - vec2(0.014, -0.01); float lfa = atan(lfc.y, lfc.x); float lfr = length(lfc);
           lilyF = (1.0 - smoothstep(0.03 - wpx, 0.03 + wpx, lfr / (0.7 + 0.3 * cos(lfa * 5.0 + ph * 6.0)))) * pin * step(fract(ph * 11.3), 0.45);
           lilyC = 1.0 - smoothstep(0.009, 0.009 + wpx, lfr);
+          if (seaK) {
+            float fn = wNoise(wq + vec2(0.012 * sin(T * 0.7 + wq.y * 9.0), 0.012 * cos(T * 0.6 + wq.x * 9.0)), 24.0);
+            float lap = 0.5 + 0.5 * sin(T * 0.9 - gSeaF * 9.0 + wNoise(wq, 0.7) * 6.0);   // the surf line breathes in and out
+            foam = smoothstep(0.58, 0.7, fn * (0.55 + 0.6 * wNoise(wq + 2.0, 6.0))) * bankB * (0.5 + 0.5 * lap);
+          }
         } else {
           // rows of dashes carried by the flow: two phases cross-fade so the pattern never shears
           float present = smoothstep(0.64, 0.76, wNoise(wq + vec2(0.03, 0.0) * T, 2.0) + 0.24 * clW);   // round 3: glints gather at banks, stones, reeds   // shortfall fixer: a few long glints, not a brick pattern

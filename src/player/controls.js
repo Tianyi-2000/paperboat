@@ -69,7 +69,7 @@ function buildMarkerGeometry(radius) {
   return g;
 }
 
-export function createControls({ domElement, camera, traveller }) {
+export function createControls({ domElement, camera, traveller, clickToWalk = true }) {
   const C = CONFIG.player;
   const down = new Set();
   const out = { x: 0, z: 0 };
@@ -330,6 +330,7 @@ export function createControls({ domElement, camera, traveller }) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePointer !== null && e.pointerId !== activePointer) return; // second finger: ignore
     firstInput();
+    if (!clickToWalk) return; // paperboat: at sea the helm steers (player/helm.js); a click only wakes the page
     activePointer = e.pointerId;
     try { domElement.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events have no capture */ }
     pick(e, false);

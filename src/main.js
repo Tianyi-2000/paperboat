@@ -7,9 +7,13 @@ import { state } from './core/state.js';
 import { createLoop } from './core/loop.js';
 import { loadAssets } from './assets/loader.js';
 import { createWFC } from './world/wfc.js';
+import { createSeaGen, registerSeaModel } from './world/seagen.js'; // paperboat
 import { createWorld } from './world/world.js';
 import { createTraveller } from './player/traveller.js';
 import { createControls } from './player/controls.js';
+import { createBoat } from './player/boat.js'; // paperboat
+import { createHelm } from './player/helm.js'; // paperboat
+import { createWaves } from './render/waves.js'; // paperboat
 import { createFollowCamera } from './camera/follow.js';
 import { createRenderer } from './render/renderer.js';
 import { createLights } from './render/lights.js';
@@ -31,6 +35,8 @@ const seed = Number.isFinite(seedParam) ? seedParam : CONFIG.DEFAULT_SEED;
 const quality = QUALITY[params.get('quality')] ? params.get('quality') : CONFIG.DEFAULT_QUALITY;
 const muted = params.get('mute') === '1';
 const showHint = params.get('hint') !== '0';
+// paperboat: sail by default; ?walk=1 = the upstream walking traveller, ?ghost=1 = the boat ignores land (look checks)
+const sailing = CONFIG.sea.enabled !== false && params.get('walk') !== '1';
 
 state.seed = seed;
 state.quality = quality;
@@ -45,12 +51,21 @@ async function boot() {
   const assets = await loadAssets({ materials, renderer, quality });
   materials.setTextures(assets.textures);
   const lights = createLights({ scene, quality });
-  const wfc = createWFC({ seed });
+  // paperboat: at sea the island generator stands in for the WFC (same API) and the 'sea' tile joins the models
+  if (sailing) registerSeaModel(assets);
+  const wfc = sailing ? createSeaGen({ seed }) : createWFC({ seed });
   const world = createWorld({ scene, assets, wfc, materials, quality });
-  const traveller = createTraveller({ scene, assets, world, materials });
+  const traveller = sailing
+    ? createBoat({ scene, assets, world, materials, seed, ghost: params.get('ghost') === '1' })
+    : createTraveller({ scene, assets, world, materials });
+  // the follow camera's look-ahead is tuned as a time lead over CONFIG.player.speed: give it the boat's cruising speed
+  if (sailing) CONFIG.player.speed = CONFIG.sea.sail.maxSpeed * 0.7;
+  const helm = sailing ? createHelm() : null;
   const follow = createFollowCamera({ aspect: window.innerWidth / Math.max(1, window.innerHeight) });
-  const controls = createControls({ domElement: canvas, camera: follow.camera, traveller });
+  const controls = createControls({ domElement: canvas, camera: follow.camera, traveller, clickToWalk: !sailing });
   const views = createViews({ follow }); // V cycles camera views
+  // paperboat: paper-theatre wave strips, wake and wind streaks around the boat
+  const waves = sailing ? createWaves({ scene, materials, world, boat: traveller, camera: follow.camera }) : null;
   const post = createPost({ renderer, scene, camera: follow.camera, quality });
   const audio = createPaperAudio({ muted });
   const music = createMusic({ audio });
@@ -59,6 +74,11 @@ async function boot() {
   const life = params.get('life') === '0' || CONFIG.life.enabled === false ? null : createLife({ scene, assets, wfc, world, daynight, camera: follow.camera, quality, seed });
   // living animals (cats, sheep, hens, ducks ...): cut-paper cards on risen tiles, 2 draw calls; ?animals=0 disables them
   const animals = params.get('animals') === '0' || CONFIG.animals.enabled === false ? null : createAnimals({ scene, renderer, world, wfc, traveller, daynight, assets, seed, quality });
+  // paperboat: the boat reaches pieces and lamps from further away than feet do
+  if (sailing) {
+    CONFIG.game.scraps.pickRadius = CONFIG.sea.game.scrapPickRadius;
+    CONFIG.game.lanterns.catchRadius = CONFIG.sea.game.lanternCatchRadius;
+  }
   // Gameplay progress is saved independently for each world seed.
   const game = createGame({ scene, renderer, world, wfc, traveller, follow, controls, lights, post, daynight, music, audio, life, assets, materials, seed, quality });
   follow.setAssistGate(game.modal);
@@ -84,8 +104,8 @@ async function boot() {
   function update(dt) {
     state.time = loop.time;
     state.frame = loop.frame;
-    const input = controls.getInput(dt) || idle;
-    traveller.update(dt, game.modal() ? idle : input); // No walking while the atlas page is open.
+    const input = sailing ? helm.getInput() : (controls.getInput(dt) || idle);
+    traveller.update(dt, game.modal() ? idle : input); // No walking (or steering) while the atlas page is open.
     const p = traveller.position;
     const t = state.traveller;
     t.x = p.x; t.y = p.y; t.z = p.z;
@@ -97,6 +117,7 @@ async function boot() {
     world.update(dt, p, traveller.moveDir);
     views.update(dt);
     follow.update(dt, traveller);
+    if (waves) waves.update(dt);
     daynight.update(dt);
     if (life) life.update(dt, p, follow.camera);
     if (animals) animals.update(dt);
@@ -126,6 +147,7 @@ async function boot() {
 
   // ---- hint (the only on-screen text) -----------------------------------------------------------
   if (showHint) {
+    if (sailing) hint.innerHTML = 'A / D rudder &nbsp;·&nbsp; W / S sail &nbsp;·&nbsp; Tab chart &nbsp;·&nbsp; N night &nbsp;·&nbsp; M music &nbsp;·&nbsp; V view';
     hint.classList.add('on');
     bus.once('input:first', () => hint.classList.remove('on'));
   } else hint.remove();
@@ -133,6 +155,20 @@ async function boot() {
   // Find a safe initial position without skipping the opening fold animation.
   function initialPosition() {
     const x = 0; const z = 0;
+    if (sailing) { // paperboat: the nearest spot where the whole hull floats (spiral out, any of 8 headings)
+      for (let r = 0; r <= TILE_SIZE * 12; r += 0.25) {
+        const n = Math.max(1, Math.round((r * Math.PI * 2) / 0.5));
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          const nx = x + Math.cos(a) * r; const nz = z + Math.sin(a) * r;
+          for (let k = 0; k < 8; k++) { // start facing north (up the screen, toward the first island), then the rest
+            const h = Math.PI + (k / 8) * Math.PI * 2;
+            if (traveller.fits(nx, nz, h)) return [nx, nz, Math.sin(h), Math.cos(h)];
+          }
+        }
+      }
+      return [x, z];
+    }
     if (world.isWalkable(x, z)) return [x, z];
     for (let r = 0.25; r <= TILE_SIZE * 3; r += 0.25) {
       for (let i = 0; i < 16; i++) {
@@ -148,8 +184,8 @@ async function boot() {
   // ---- start ------------------------------------------------------------------------------------------
   if (animals) await animals.ready;
   resize();
-  const [x, z] = initialPosition();
-  traveller.teleport(x, z);
+  const [x, z, hx, hz] = initialPosition();
+  traveller.teleport(x, z, hx, hz);
   controls.clearTarget();
   update(0);
   follow.snap(traveller);
@@ -161,6 +197,7 @@ async function boot() {
   lights.update(0, traveller, follow.camera);
   render(0);
   loop.start();
+  if (import.meta.env.DEV) window.__paperboat = { traveller, world, helm, follow, game, state, CONFIG, waves };
 }
 
 boot().catch((err) => {

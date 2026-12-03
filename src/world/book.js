@@ -322,6 +322,27 @@ export function createBook({ scene, assets, wfc, materials, quality }) {
   cellTex.generateMipmaps = false;
   cellTex.needsUpdate = true;
 
+  // paperboat: island field torus (wfc.field = the sea generator's signed distance to the water line). SUB texels per
+  // cell edge, texel centres at the cell's (i + 0.5) / SUB, half floats, bilinear, wrapping like the cell torus.
+  const seaField = typeof wfc.field === 'function' ? wfc.field : null;
+  const SUB = seaField ? ((CONFIG.sea && CONFIG.sea.world && CONFIG.sea.world.fieldSub) || 16) : 1;
+  const FG = seaField ? GRID * SUB : 1;
+  const seaData = new Uint16Array(FG * FG).fill(THREE.DataUtils.toHalfFloat(4));
+  const seaTex = new THREE.DataTexture(seaData, FG, FG, THREE.RedFormat, THREE.HalfFloatType);
+  seaTex.minFilter = seaTex.magFilter = seaField ? THREE.LinearFilter : THREE.NearestFilter;
+  seaTex.wrapS = seaTex.wrapT = THREE.RepeatWrapping;
+  seaTex.generateMipmaps = false;
+  seaTex.needsUpdate = true;
+  function fillSea(cx, cz) {
+    const ox = (cx & MASK) * SUB; const oz = (cz & MASK) * SUB;
+    const x0 = (cx - 0.5) * TILE_SIZE; const z0 = (cz - 0.5) * TILE_SIZE; const st = TILE_SIZE / SUB;
+    for (let j = 0; j < SUB; j++) {
+      const row = (oz + j) * FG + ox; const z = z0 + (j + 0.5) * st;
+      for (let i = 0; i < SUB; i++) seaData[row + i] = THREE.DataUtils.toHalfFloat(seaField(x0 + (i + 0.5) * st, z));
+    }
+    seaTex.needsUpdate = true;
+  }
+
   function slot(cx, cz) {
     const i = ((cz & MASK) << SHIFT) | (cx & MASK);
     if (kx[i] !== cx || kz[i] !== cz) {
@@ -335,6 +356,7 @@ export function createBook({ scene, assets, wfc, materials, quality }) {
       ink[i] = 0; twin[i] = 1; mark[i] = 0; hold[i] = 0;
       data[i * 4 + 2] = 255; data[i * 4 + 3] = 0;
       cellTex.needsUpdate = true;
+      if (seaField) fillSea(cx, cz);
     }
     return i;
   }
@@ -500,6 +522,8 @@ export function createBook({ scene, assets, wfc, materials, quality }) {
     uWorld0: { value: new THREE.Vector2() },
     uTrav: { value: new THREE.Vector4(0, 0, B.fadeNear ?? 8, B.fadeFar ?? 13.5) },
     ...waterUniforms(),
+    uSeaField: { value: seaTex },
+    uSea: { value: new THREE.Vector4(1 / GRID, (CONFIG.sea && CONFIG.sea.world && CONFIG.sea.world.beach) || 1.4, seaField ? 1 : 0, GRID) },
     ...REFLECT.uniforms,   // shortfall pass: planar mirror image of the upright paper (render/water.js renderReflection)
   };
   const isWaterModel = new Uint8Array(256);
@@ -534,7 +558,7 @@ export function createBook({ scene, assets, wfc, materials, quality }) {
   }
   const pageMat = paperLike({ color: '#ffffff', side: THREE.FrontSide, map: uniqueMap(), fibre: 'none', vary: false });
   chain(pageMat, (shader) => {
-    bind(shader, ['uAtlas', 'uCells', 'uFibre', 'uFibreN', 'uOff', 'uAnchorMod', 'uBk', 'uGut', 'uGut2', 'uCrease', 'uFib', 'uFib2', 'uFibMean', 'uCream', 'uBiomeG', 'uBiomeGK', 'uBiomeP', 'uBiomePK', 'uBiomePath', 'uBiomePathE', 'uWorld0', 'uTrav', 'uWat', 'uWat2', 'uGnd', 'uWatPal', 'uReflTex', 'uReflMat', 'uRefl', 'uRefl2']);
+    bind(shader, ['uAtlas', 'uCells', 'uFibre', 'uFibreN', 'uOff', 'uAnchorMod', 'uBk', 'uGut', 'uGut2', 'uCrease', 'uFib', 'uFib2', 'uFibMean', 'uCream', 'uBiomeG', 'uBiomeGK', 'uBiomeP', 'uBiomePK', 'uBiomePath', 'uBiomePathE', 'uWorld0', 'uTrav', 'uWat', 'uWat2', 'uGnd', 'uWatPal', 'uReflTex', 'uReflMat', 'uRefl', 'uRefl2', 'uSeaField', 'uSea']);
     const hasPools = shader.fragmentShader.includes('uPaperPoolCol') && shader.fragmentShader.includes('varying vec3 vPaperW');
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPg;\nvarying vec4 vReflP;\nuniform mat4 uReflMat;\n' + GUTTER_GLSL)
