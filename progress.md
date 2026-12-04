@@ -6,6 +6,14 @@ One entry per working session, newest first.
 
 ## Session 2 — 2026-12-03: smooth frames + the rowing loading page
 
+**End of day (where to pick up)**
+- Everything from this session is live at https://tianyi-2000.github.io/paperboat/. `sea` and `main` are equal at 55dd9e6. Only this close-out note and the walkthrough refresh are uncommitted.
+- The local dev server is stopped. Restart it with `npm run dev`.
+- Next session starts by asking Tianyi how it felt on a real screen: smooth now? boat speed, turning, wind?
+- If they don't have notes, the next job is the "Next" list below, in order.
+- The measuring scripts (frame timing at 2×, cold-load timing, loading-page filmstrip) were throwaway Playwright scripts in a temp folder and are gone. To measure again, rebuild them: Chrome at 1512×945 CSS × 2, sailing for 8 s, record every frame's duration.
+- **Lesson**: always check frame rate at 2× pixel density. 1× hid an 18 fps problem (I19).
+
 **Asked**
 - Tianyi: *"the fps is a bit weird feel like the frame is not continuous"*.
 - Tianyi: *"there's a loading page (same art style), and the loading bar is like a little man in the boat rowing"*.
